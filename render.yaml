@@ -1,0 +1,66 @@
+# ============================================================================
+# Render Blueprint — HULLOR backend (Django + DRF)
+# Render Dashboard → New → Blueprint → এই repo সিলেক্ট করুন → নিচের "sync: false"
+# ভ্যারিয়েবলগুলোর মান বসান (ফর্মে চাইবে) → Apply।
+# repo তে backend ফোল্ডারটা root এ না থাকলে (monorepo) service এ  rootDir: backend  যোগ করুন।
+# ============================================================================
+services:
+  - type: web
+    name: hullor-api
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeploy: true
+    # "bash build.sh" — ./build.sh নয়, কারণ Windows/GitHub ওয়েব আপলোডে executable permission হারায়
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 60
+    healthCheckPath: /api/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+
+      # ---- Database: Supabase Postgres "Session pooler" connection string ----
+      # Settings → Database → Connection string → Session pooler  (Render IPv4, তাই Direct connection চলবে না)
+      # ফরম্যাট: postgresql://postgres.<ref>:<PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
+      # পাসওয়ার্ডে @ : / # ? থাকলে URL-encode করুন।
+      - key: DATABASE_URL
+        sync: false
+
+      # ---- Frontend/Admin এর URL (কমা দিয়ে, শেষে / নয়) — এগুলো আগে থেকেই বসানো ----
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://hullor-nine.vercel.app,https://hullor-admin-panel.vercel.app,https://tryhullor.com,https://www.tryhullor.com
+
+      # ---- প্রথম admin অ্যাকাউন্ট (প্রতি deploy এ env থেকে তৈরি/আপডেট হয়) ----
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_NAME
+        value: Admin
+
+      # ---- Supabase Storage (ছবি আপলোড, S3 compatible) ----
+      # Public URL আলাদা দিতে হয় না — endpoint + bucket থেকে নিজে তৈরি হয়। Bucket অবশ্যই "Public" হতে হবে।
+      - key: SUPABASE_S3_ENDPOINT      # https://<ref>.supabase.co/storage/v1/s3
+        sync: false
+      - key: SUPABASE_S3_REGION        # যেমন ap-northeast-2
+        sync: false
+      - key: SUPABASE_S3_ACCESS_KEY
+        sync: false
+      - key: SUPABASE_S3_SECRET_KEY
+        sync: false
+      - key: SUPABASE_S3_BUCKET
+        value: hullor_images
+
+      # ---- SMS / OTP (BulkSMSBD) ----
+      - key: BULKSMSBD_API_KEY
+        sync: false
+      - key: BULKSMSBD_SENDER_ID
+        sync: false
+      - key: REGISTER_REQUIRES_OTP     # SMS সমস্যায় সাময়িক "false" দিলে রেজিস্টারে OTP বন্ধ
+        value: "true"
+      - key: OTP_DAILY_LIMIT           # দিনে সর্বোচ্চ OTP SMS (খরচ ঠেকাতে)
+        value: "300"
